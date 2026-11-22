@@ -12,7 +12,7 @@
 
 <meta name="author" content="José Evandeilton Lopes" />
 
-<meta name="date" content="2026-09-30" />
+<meta name="date" content="2026-11-20" />
 
 <title>Optimal Binning and Weight of Evidence: A Practical Guide</title>
 
@@ -342,7 +342,7 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 <h1 class="title toc-ignore">Optimal Binning and Weight of Evidence: A
 Practical Guide</h1>
 <h4 class="author">José Evandeilton Lopes</h4>
-<h4 class="date">2026-09-30</h4>
+<h4 class="date">2026-11-20</h4>
 
 
 <div id="TOC">
@@ -366,6 +366,8 @@ variables at once</a>
 <code>obwoe_select()</code></a></li>
 <li><a href="#the-bin-level-view" id="toc-the-bin-level-view">The
 bin-level view</a></li>
+<li><a href="#rare-levels-and-bin_cutoff" id="toc-rare-levels-and-bin_cutoff">Rare levels and
+<code>bin_cutoff</code></a></li>
 </ul></li>
 <li><a href="#choosing-an-algorithm" id="toc-choosing-an-algorithm">Choosing an algorithm</a></li>
 <li><a href="#applying-the-transformation" id="toc-applying-the-transformation">Applying the
@@ -429,10 +431,11 @@ what enters the model.</p>
 \mathrm{IV} \;=\; \sum_{i=1}^{k}
 \left(\frac{n_{i,1}}{N_1} - \frac{n_{i,0}}{N_0}\right) \mathrm{WoE}_i
 \]</span></p>
-<p>This is the symmetrised Kullback–Leibler divergence (Jeffreys
+<p>This is the symmetrized Kullback–Leibler divergence (Jeffreys
 divergence) between the event and non-event distributions across bins.
 It is the standard single-number summary of predictive strength, and the
-package grades it with the bands from Siddiqi (2006):</p>
+package grades it with the usual rule-of-thumb bands (the 0.02, 0.10 and
+0.30 cut-offs are usually credited to Siddiqi, 2006):</p>
 <table>
 <thead>
 <tr class="header">
@@ -465,7 +468,7 @@ package grades it with the bands from Siddiqi (2006):</p>
 <tr class="odd">
 <td><span class="math inline">\(\ge 0.50\)</span></td>
 <td>Suspicious</td>
-<td>almost always leakage</td>
+<td>check for leakage or overfitting</td>
 </tr>
 </tbody>
 </table>
@@ -722,9 +725,9 @@ trusted.</p>
 <span id="cb14-10"><a href="#cb14-10" tabindex="-1"></a><span class="co">#&gt; 7:     people_liable 4.339e-05 Unpredictive  IV_BELOW_MIN</span></span></code></pre></div>
 <p><code>status</code> — the checking-account balance — is the strongest
 variable in the file and is rejected for it. An IV of 0.67 sits in the
-<em>Suspicious</em> band, where single-variable strength is far more
-often a symptom of target leakage than of a genuinely dominant
-predictor. Raise <code>iv_max</code> to admit it deliberately:</p>
+<em>Suspicious</em> band, where single-variable strength deserves a
+check for target leakage before it is trusted. Raise <code>iv_max</code>
+to admit it deliberately:</p>
 <div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>admitted <span class="ot">&lt;-</span> <span class="fu">obwoe_select</span>(model, <span class="at">iv_max =</span> <span class="cn">Inf</span>)</span>
 <span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>admitted[admitted<span class="sc">$</span>feature <span class="sc">==</span> <span class="st">&quot;status&quot;</span>,</span>
 <span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a>         <span class="fu">c</span>(<span class="st">&quot;feature&quot;</span>, <span class="st">&quot;total_iv&quot;</span>, <span class="st">&quot;quality&quot;</span>, <span class="st">&quot;selected&quot;</span>, <span class="st">&quot;reason&quot;</span>)]</span>
@@ -770,6 +773,49 @@ This is the object to hand to a model validation team.</p>
 <span id="cb17-11"><a href="#cb17-11" tabindex="-1"></a><span class="co">#&gt; 3:       500 &lt;= ... &lt; 1000 DM            1    63   0.1746 -0.7061 0.02656 0.5820</span></span>
 <span id="cb17-12"><a href="#cb17-12" tabindex="-1"></a><span class="co">#&gt; 4:        100 &lt;= ... &lt; 500 DM            1   103   0.3301  0.1396 0.00206 1.1003</span></span>
 <span id="cb17-13"><a href="#cb17-13" tabindex="-1"></a><span class="co">#&gt; 5:               ... &lt; 100 DM            1   603   0.3599  0.2714 0.04665 1.1996</span></span></code></pre></div>
+</div>
+<div id="rare-levels-and-bin_cutoff" class="section level2">
+<h2>Rare levels and <code>bin_cutoff</code></h2>
+<p><code>bin_cutoff</code> (default 0.05) is the smallest share of the
+rows a bin may hold. For a categorical variable it also decides which
+levels count as <em>rare</em>. In <code>jedi</code>, the default, the
+levels below the cutoff go into one pooled bin before the algorithm
+optimizes anything, whatever their event rates (the
+<code>min_bins</code> most frequent rare levels keep bins of their own;
+other engines treat rare levels in their own ways). On a variable with
+many levels that bin can mix very different groups, and it lowers the
+IV, in-sample and on new data alike.</p>
+<p>A census-income case study shows the size of it (UCI Census-Income
+(KDD) data, <a href="https://doi.org/10.24432/C5N30T">doi:10.24432/C5N30T</a>; 143,531
+adults to fit, IV measured on the held-out file, <code>jedi</code> with
+<code>min_bins = 2</code> and <code>max_bins = 6</code>). At the
+default, 11 of the 16 education levels went into one pooled bin: “Less
+than 1st grade” (0.1% events) next to “Doctorate degree” (52%). Lowering
+the cutoff to 0.005 raised the held-out IV of education from 0.67 to
+1.27, and that of the 47-level detailed occupation from 0.97 to
+1.64.</p>
+<p>The default stays at 0.05 because another cutoff moves fitted cut
+points, so the check is worth running on your own high-cardinality
+variables: fit at a few cutoffs and compare the IV on held-out rows.
+In-sample IV cannot guide the choice, because smaller bins never lower
+it. Stop lowering the cutoff when the held-out IV stops improving; bins
+of fewer than about 30 observations give unstable WoE estimates.</p>
+<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a><span class="co"># `dev` and `holdout` are any split of your data into fitting and held-out rows</span></span>
+<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a>heldout_iv <span class="ot">&lt;-</span> <span class="cf">function</span>(w, y) {            <span class="co"># IV of a WoE column on new rows</span></span>
+<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a>  g <span class="ot">&lt;-</span> <span class="fu">match</span>(w, <span class="fu">unique</span>(w))</span>
+<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a>  p <span class="ot">&lt;-</span> <span class="fu">tabulate</span>(g[y <span class="sc">==</span> <span class="dv">1</span>], <span class="fu">max</span>(g)) <span class="sc">/</span> <span class="fu">sum</span>(y <span class="sc">==</span> <span class="dv">1</span>)</span>
+<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a>  q <span class="ot">&lt;-</span> <span class="fu">tabulate</span>(g[y <span class="sc">==</span> <span class="dv">0</span>], <span class="fu">max</span>(g)) <span class="sc">/</span> <span class="fu">sum</span>(y <span class="sc">==</span> <span class="dv">0</span>)</span>
+<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a>  <span class="fu">sum</span>((p <span class="sc">-</span> q) <span class="sc">*</span> <span class="fu">unique</span>(w))</span>
+<span id="cb18-7"><a href="#cb18-7" tabindex="-1"></a>}</span>
+<span id="cb18-8"><a href="#cb18-8" tabindex="-1"></a></span>
+<span id="cb18-9"><a href="#cb18-9" tabindex="-1"></a>cuts <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fl">0.05</span>, <span class="fl">0.02</span>, <span class="fl">0.005</span>)</span>
+<span id="cb18-10"><a href="#cb18-10" tabindex="-1"></a><span class="fu">setNames</span>(<span class="fu">sapply</span>(cuts, <span class="cf">function</span>(cut) {</span>
+<span id="cb18-11"><a href="#cb18-11" tabindex="-1"></a>  fit <span class="ot">&lt;-</span> <span class="fu">obwoe</span>(dev, <span class="at">target =</span> <span class="st">&quot;default&quot;</span>, <span class="at">feature =</span> <span class="st">&quot;purpose&quot;</span>,</span>
+<span id="cb18-12"><a href="#cb18-12" tabindex="-1"></a>               <span class="at">min_bins =</span> <span class="dv">2</span>, <span class="at">max_bins =</span> <span class="dv">6</span>,</span>
+<span id="cb18-13"><a href="#cb18-13" tabindex="-1"></a>               <span class="at">control =</span> <span class="fu">control.obwoe</span>(<span class="at">bin_cutoff =</span> cut))</span>
+<span id="cb18-14"><a href="#cb18-14" tabindex="-1"></a>  w <span class="ot">&lt;-</span> <span class="fu">obwoe_apply</span>(holdout, fit, <span class="at">keep_original =</span> <span class="cn">FALSE</span>)<span class="sc">$</span>purpose_woe</span>
+<span id="cb18-15"><a href="#cb18-15" tabindex="-1"></a>  <span class="fu">heldout_iv</span>(w, holdout<span class="sc">$</span>default)</span>
+<span id="cb18-16"><a href="#cb18-16" tabindex="-1"></a>}), cuts)</span></code></pre></div>
 </div>
 </div>
 <div id="choosing-an-algorithm" class="section level1">
@@ -841,29 +887,29 @@ let the data pick the shape.</p>
 designed for streaming and very large <span class="math inline">\(n\)</span>; the exact optimisers
 (<code>milp</code>, <code>bb</code>) are the most expensive and are best
 kept for a shortlist.</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a>algos <span class="ot">&lt;-</span> <span class="fu">obwoe_algorithms</span>()</span>
-<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a><span class="fu">table</span>(<span class="at">numerical =</span> algos<span class="sc">$</span>numerical, <span class="at">categorical =</span> algos<span class="sc">$</span>categorical)</span>
-<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a><span class="co">#&gt;          categorical</span></span>
-<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a><span class="co">#&gt; numerical FALSE TRUE</span></span>
-<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a><span class="co">#&gt;     FALSE     0    7</span></span>
-<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a><span class="co">#&gt;     TRUE     12    9</span></span></code></pre></div>
+<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a>algos <span class="ot">&lt;-</span> <span class="fu">obwoe_algorithms</span>()</span>
+<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a><span class="fu">table</span>(<span class="at">numerical =</span> algos<span class="sc">$</span>numerical, <span class="at">categorical =</span> algos<span class="sc">$</span>categorical)</span>
+<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a><span class="co">#&gt;          categorical</span></span>
+<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a><span class="co">#&gt; numerical FALSE TRUE</span></span>
+<span id="cb19-5"><a href="#cb19-5" tabindex="-1"></a><span class="co">#&gt;     FALSE     0    7</span></span>
+<span id="cb19-6"><a href="#cb19-6" tabindex="-1"></a><span class="co">#&gt;     TRUE     12    9</span></span></code></pre></div>
 <p>A comparison run costs a few lines. Here five methods on
 <code>amount</code>, a variable with no clean monotone relationship:</p>
-<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a>compare <span class="ot">&lt;-</span> <span class="cf">function</span>(alg) {</span>
-<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a>  f <span class="ot">&lt;-</span> <span class="fu">obwoe</span>(german, <span class="at">target =</span> <span class="st">&quot;default&quot;</span>, <span class="at">feature =</span> <span class="st">&quot;amount&quot;</span>,</span>
-<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a>             <span class="at">algorithm =</span> alg, <span class="at">min_bins =</span> <span class="dv">2</span>, <span class="at">max_bins =</span> <span class="dv">6</span>)</span>
-<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a>  s <span class="ot">&lt;-</span> <span class="fu">obwoe_select</span>(f, <span class="at">require_monotonic =</span> <span class="st">&quot;none&quot;</span>)</span>
-<span id="cb19-5"><a href="#cb19-5" tabindex="-1"></a>  <span class="fu">data.frame</span>(<span class="at">algorithm =</span> alg, <span class="at">n_bins =</span> s<span class="sc">$</span>n_bins, <span class="at">iv =</span> <span class="fu">round</span>(s<span class="sc">$</span>total_iv, <span class="dv">4</span>),</span>
-<span id="cb19-6"><a href="#cb19-6" tabindex="-1"></a>             <span class="at">ks =</span> <span class="fu">round</span>(s<span class="sc">$</span>ks, <span class="dv">4</span>), <span class="at">monotonic =</span> s<span class="sc">$</span>monotonic)</span>
-<span id="cb19-7"><a href="#cb19-7" tabindex="-1"></a>}</span>
-<span id="cb19-8"><a href="#cb19-8" tabindex="-1"></a></span>
-<span id="cb19-9"><a href="#cb19-9" tabindex="-1"></a><span class="fu">do.call</span>(rbind, <span class="fu">lapply</span>(<span class="fu">c</span>(<span class="st">&quot;jedi&quot;</span>, <span class="st">&quot;mdlp&quot;</span>, <span class="st">&quot;mob&quot;</span>, <span class="st">&quot;ir&quot;</span>, <span class="st">&quot;dp&quot;</span>), compare))</span>
-<span id="cb19-10"><a href="#cb19-10" tabindex="-1"></a><span class="co">#&gt;   algorithm n_bins     iv     ks monotonic</span></span>
-<span id="cb19-11"><a href="#cb19-11" tabindex="-1"></a><span class="co">#&gt; 1      jedi      2 0.0016 0.0162      TRUE</span></span>
-<span id="cb19-12"><a href="#cb19-12" tabindex="-1"></a><span class="co">#&gt; 2      mdlp      2 0.1056 0.1443      TRUE</span></span>
-<span id="cb19-13"><a href="#cb19-13" tabindex="-1"></a><span class="co">#&gt; 3       mob      2 0.0046 0.0143      TRUE</span></span>
-<span id="cb19-14"><a href="#cb19-14" tabindex="-1"></a><span class="co">#&gt; 4        ir      3 0.0934 0.1152      TRUE</span></span>
-<span id="cb19-15"><a href="#cb19-15" tabindex="-1"></a><span class="co">#&gt; 5        dp      4 0.1142 0.1443      TRUE</span></span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a>compare <span class="ot">&lt;-</span> <span class="cf">function</span>(alg) {</span>
+<span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a>  f <span class="ot">&lt;-</span> <span class="fu">obwoe</span>(german, <span class="at">target =</span> <span class="st">&quot;default&quot;</span>, <span class="at">feature =</span> <span class="st">&quot;amount&quot;</span>,</span>
+<span id="cb20-3"><a href="#cb20-3" tabindex="-1"></a>             <span class="at">algorithm =</span> alg, <span class="at">min_bins =</span> <span class="dv">2</span>, <span class="at">max_bins =</span> <span class="dv">6</span>)</span>
+<span id="cb20-4"><a href="#cb20-4" tabindex="-1"></a>  s <span class="ot">&lt;-</span> <span class="fu">obwoe_select</span>(f, <span class="at">require_monotonic =</span> <span class="st">&quot;none&quot;</span>)</span>
+<span id="cb20-5"><a href="#cb20-5" tabindex="-1"></a>  <span class="fu">data.frame</span>(<span class="at">algorithm =</span> alg, <span class="at">n_bins =</span> s<span class="sc">$</span>n_bins, <span class="at">iv =</span> <span class="fu">round</span>(s<span class="sc">$</span>total_iv, <span class="dv">4</span>),</span>
+<span id="cb20-6"><a href="#cb20-6" tabindex="-1"></a>             <span class="at">ks =</span> <span class="fu">round</span>(s<span class="sc">$</span>ks, <span class="dv">4</span>), <span class="at">monotonic =</span> s<span class="sc">$</span>monotonic)</span>
+<span id="cb20-7"><a href="#cb20-7" tabindex="-1"></a>}</span>
+<span id="cb20-8"><a href="#cb20-8" tabindex="-1"></a></span>
+<span id="cb20-9"><a href="#cb20-9" tabindex="-1"></a><span class="fu">do.call</span>(rbind, <span class="fu">lapply</span>(<span class="fu">c</span>(<span class="st">&quot;jedi&quot;</span>, <span class="st">&quot;mdlp&quot;</span>, <span class="st">&quot;mob&quot;</span>, <span class="st">&quot;ir&quot;</span>, <span class="st">&quot;dp&quot;</span>), compare))</span>
+<span id="cb20-10"><a href="#cb20-10" tabindex="-1"></a><span class="co">#&gt;   algorithm n_bins     iv     ks monotonic</span></span>
+<span id="cb20-11"><a href="#cb20-11" tabindex="-1"></a><span class="co">#&gt; 1      jedi      2 0.0016 0.0162      TRUE</span></span>
+<span id="cb20-12"><a href="#cb20-12" tabindex="-1"></a><span class="co">#&gt; 2      mdlp      2 0.1056 0.1443      TRUE</span></span>
+<span id="cb20-13"><a href="#cb20-13" tabindex="-1"></a><span class="co">#&gt; 3       mob      2 0.0046 0.0143      TRUE</span></span>
+<span id="cb20-14"><a href="#cb20-14" tabindex="-1"></a><span class="co">#&gt; 4        ir      3 0.0934 0.1152      TRUE</span></span>
+<span id="cb20-15"><a href="#cb20-15" tabindex="-1"></a><span class="co">#&gt; 5        dp      4 0.1142 0.1443      TRUE</span></span></code></pre></div>
 <p><code>amount</code> is a hard case, and the spread is the point.
 <code>mdlp</code> and <code>dp</code> find a non-trivial partition worth
 <code>IV</code> ≈ 0.11; <code>jedi</code> and <code>mob</code> stop at
@@ -878,52 +924,52 @@ variables and reading this table is cheap and usually decisive.</p>
 <p><code>obwoe_apply()</code> scores a data frame with a fitted binning.
 It is the function to use on a validation sample, on a scoring run, or
 on next month’s file.</p>
-<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a>scored <span class="ot">&lt;-</span> <span class="fu">obwoe_apply</span>(german, model, <span class="at">keep_original =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a><span class="fu">head</span>(scored[, <span class="fu">c</span>(<span class="st">&quot;default&quot;</span>, <span class="st">&quot;duration_bin&quot;</span>, <span class="st">&quot;duration_woe&quot;</span>,</span>
-<span id="cb20-3"><a href="#cb20-3" tabindex="-1"></a>                <span class="st">&quot;purpose_bin&quot;</span>, <span class="st">&quot;purpose_woe&quot;</span>)], <span class="dv">4</span>)</span>
-<span id="cb20-4"><a href="#cb20-4" tabindex="-1"></a><span class="co">#&gt;   default          duration_bin duration_woe</span></span>
-<span id="cb20-5"><a href="#cb20-5" tabindex="-1"></a><span class="co">#&gt; 1       0       (-Inf;7.000000]      -1.3122</span></span>
-<span id="cb20-6"><a href="#cb20-6" tabindex="-1"></a><span class="co">#&gt; 2       1      (39.000000;+Inf]       0.9939</span></span>
-<span id="cb20-7"><a href="#cb20-7" tabindex="-1"></a><span class="co">#&gt; 3       0 (10.000000;16.000000]      -0.3029</span></span>
-<span id="cb20-8"><a href="#cb20-8" tabindex="-1"></a><span class="co">#&gt; 4       0      (39.000000;+Inf]       0.9939</span></span>
-<span id="cb20-9"><a href="#cb20-9" tabindex="-1"></a><span class="co">#&gt;                                                   purpose_bin purpose_woe</span></span>
-<span id="cb20-10"><a href="#cb20-10" tabindex="-1"></a><span class="co">#&gt; 1                                         domestic appliances    -0.41020</span></span>
-<span id="cb20-11"><a href="#cb20-11" tabindex="-1"></a><span class="co">#&gt; 2                                         domestic appliances    -0.41020</span></span>
-<span id="cb20-12"><a href="#cb20-12" tabindex="-1"></a><span class="co">#&gt; 3                                                  retraining     0.59956</span></span>
-<span id="cb20-13"><a href="#cb20-13" tabindex="-1"></a><span class="co">#&gt; 4 business%;%furniture/equipment%;%radio/television%;%repairs     0.08206</span></span></code></pre></div>
+<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>scored <span class="ot">&lt;-</span> <span class="fu">obwoe_apply</span>(german, model, <span class="at">keep_original =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a><span class="fu">head</span>(scored[, <span class="fu">c</span>(<span class="st">&quot;default&quot;</span>, <span class="st">&quot;duration_bin&quot;</span>, <span class="st">&quot;duration_woe&quot;</span>,</span>
+<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a>                <span class="st">&quot;purpose_bin&quot;</span>, <span class="st">&quot;purpose_woe&quot;</span>)], <span class="dv">4</span>)</span>
+<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a><span class="co">#&gt;   default          duration_bin duration_woe</span></span>
+<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a><span class="co">#&gt; 1       0       (-Inf;7.000000]      -1.3122</span></span>
+<span id="cb21-6"><a href="#cb21-6" tabindex="-1"></a><span class="co">#&gt; 2       1      (39.000000;+Inf]       0.9939</span></span>
+<span id="cb21-7"><a href="#cb21-7" tabindex="-1"></a><span class="co">#&gt; 3       0 (10.000000;16.000000]      -0.3029</span></span>
+<span id="cb21-8"><a href="#cb21-8" tabindex="-1"></a><span class="co">#&gt; 4       0      (39.000000;+Inf]       0.9939</span></span>
+<span id="cb21-9"><a href="#cb21-9" tabindex="-1"></a><span class="co">#&gt;                                                   purpose_bin purpose_woe</span></span>
+<span id="cb21-10"><a href="#cb21-10" tabindex="-1"></a><span class="co">#&gt; 1                                         domestic appliances    -0.41020</span></span>
+<span id="cb21-11"><a href="#cb21-11" tabindex="-1"></a><span class="co">#&gt; 2                                         domestic appliances    -0.41020</span></span>
+<span id="cb21-12"><a href="#cb21-12" tabindex="-1"></a><span class="co">#&gt; 3                                                  retraining     0.59956</span></span>
+<span id="cb21-13"><a href="#cb21-13" tabindex="-1"></a><span class="co">#&gt; 4 business%;%furniture/equipment%;%radio/television%;%repairs     0.08206</span></span></code></pre></div>
 <p>Values outside the training range fall into the extreme bins;
 categories never seen during training and <code>NA</code> receive
 <code>na_woe</code>, which defaults to 0 — the neutral value, since
 <span class="math inline">\(\mathrm{WoE}=0\)</span> means “portfolio
 average”.</p>
-<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>two <span class="ot">&lt;-</span> <span class="fu">obwoe</span>(german, <span class="at">target =</span> <span class="st">&quot;default&quot;</span>,</span>
-<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a>             <span class="at">feature =</span> <span class="fu">c</span>(<span class="st">&quot;duration&quot;</span>, <span class="st">&quot;purpose&quot;</span>), <span class="at">max_bins =</span> <span class="dv">6</span>)</span>
-<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a></span>
-<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a>new_data <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(</span>
-<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a>  <span class="at">duration =</span> <span class="fu">c</span>(<span class="dv">4</span>, <span class="dv">10</span>, <span class="dv">200</span>, <span class="cn">NA</span>),</span>
-<span id="cb21-6"><a href="#cb21-6" tabindex="-1"></a>  <span class="at">purpose  =</span> <span class="fu">c</span>(<span class="st">&quot;car (new)&quot;</span>, <span class="st">&quot;unseen category&quot;</span>, <span class="st">&quot;education&quot;</span>, <span class="cn">NA</span>)</span>
-<span id="cb21-7"><a href="#cb21-7" tabindex="-1"></a>)</span>
-<span id="cb21-8"><a href="#cb21-8" tabindex="-1"></a><span class="fu">obwoe_apply</span>(new_data, two, <span class="at">keep_original =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb21-9"><a href="#cb21-9" tabindex="-1"></a><span class="co">#&gt;   duration         duration_bin duration_woe         purpose        purpose_bin purpose_woe</span></span>
-<span id="cb21-10"><a href="#cb21-10" tabindex="-1"></a><span class="co">#&gt; 1        4      (-Inf;7.000000]      -1.3122       car (new)          car (new)      0.3575</span></span>
-<span id="cb21-11"><a href="#cb21-11" tabindex="-1"></a><span class="co">#&gt; 2       10 (7.000000;10.000000]      -0.4520 unseen category               &lt;NA&gt;      0.0000</span></span>
-<span id="cb21-12"><a href="#cb21-12" tabindex="-1"></a><span class="co">#&gt; 3      200     (39.000000;+Inf]       0.9939       education others%;%education      0.2392</span></span>
-<span id="cb21-13"><a href="#cb21-13" tabindex="-1"></a><span class="co">#&gt; 4       NA                 &lt;NA&gt;       0.0000            &lt;NA&gt;               &lt;NA&gt;      0.0000</span></span></code></pre></div>
+<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>two <span class="ot">&lt;-</span> <span class="fu">obwoe</span>(german, <span class="at">target =</span> <span class="st">&quot;default&quot;</span>,</span>
+<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a>             <span class="at">feature =</span> <span class="fu">c</span>(<span class="st">&quot;duration&quot;</span>, <span class="st">&quot;purpose&quot;</span>), <span class="at">max_bins =</span> <span class="dv">6</span>)</span>
+<span id="cb22-3"><a href="#cb22-3" tabindex="-1"></a></span>
+<span id="cb22-4"><a href="#cb22-4" tabindex="-1"></a>new_data <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(</span>
+<span id="cb22-5"><a href="#cb22-5" tabindex="-1"></a>  <span class="at">duration =</span> <span class="fu">c</span>(<span class="dv">4</span>, <span class="dv">10</span>, <span class="dv">200</span>, <span class="cn">NA</span>),</span>
+<span id="cb22-6"><a href="#cb22-6" tabindex="-1"></a>  <span class="at">purpose  =</span> <span class="fu">c</span>(<span class="st">&quot;car (new)&quot;</span>, <span class="st">&quot;unseen category&quot;</span>, <span class="st">&quot;education&quot;</span>, <span class="cn">NA</span>)</span>
+<span id="cb22-7"><a href="#cb22-7" tabindex="-1"></a>)</span>
+<span id="cb22-8"><a href="#cb22-8" tabindex="-1"></a><span class="fu">obwoe_apply</span>(new_data, two, <span class="at">keep_original =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb22-9"><a href="#cb22-9" tabindex="-1"></a><span class="co">#&gt;   duration         duration_bin duration_woe         purpose        purpose_bin purpose_woe</span></span>
+<span id="cb22-10"><a href="#cb22-10" tabindex="-1"></a><span class="co">#&gt; 1        4      (-Inf;7.000000]      -1.3122       car (new)          car (new)      0.3575</span></span>
+<span id="cb22-11"><a href="#cb22-11" tabindex="-1"></a><span class="co">#&gt; 2       10 (7.000000;10.000000]      -0.4520 unseen category               &lt;NA&gt;      0.0000</span></span>
+<span id="cb22-12"><a href="#cb22-12" tabindex="-1"></a><span class="co">#&gt; 3      200     (39.000000;+Inf]       0.9939       education others%;%education      0.2392</span></span>
+<span id="cb22-13"><a href="#cb22-13" tabindex="-1"></a><span class="co">#&gt; 4       NA                 &lt;NA&gt;       0.0000            &lt;NA&gt;               &lt;NA&gt;      0.0000</span></span></code></pre></div>
 <p>A WoE-transformed frame is exactly what a logistic regression
 wants:</p>
-<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>keep <span class="ot">&lt;-</span> sel<span class="sc">$</span>feature[sel<span class="sc">$</span>selected]</span>
-<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a>woe_cols <span class="ot">&lt;-</span> <span class="fu">paste0</span>(keep, <span class="st">&quot;_woe&quot;</span>)</span>
-<span id="cb22-3"><a href="#cb22-3" tabindex="-1"></a>train <span class="ot">&lt;-</span> scored[, <span class="fu">c</span>(<span class="st">&quot;default&quot;</span>, woe_cols)]</span>
-<span id="cb22-4"><a href="#cb22-4" tabindex="-1"></a></span>
-<span id="cb22-5"><a href="#cb22-5" tabindex="-1"></a>glm_fit <span class="ot">&lt;-</span> <span class="fu">glm</span>(default <span class="sc">~</span> ., <span class="at">data =</span> train, <span class="at">family =</span> <span class="fu">binomial</span>())</span>
-<span id="cb22-6"><a href="#cb22-6" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">head</span>(<span class="fu">coef</span>(<span class="fu">summary</span>(glm_fit)), <span class="dv">6</span>), <span class="dv">4</span>)</span>
-<span id="cb22-7"><a href="#cb22-7" tabindex="-1"></a><span class="co">#&gt;                    Estimate Std. Error z value Pr(&gt;|z|)</span></span>
-<span id="cb22-8"><a href="#cb22-8" tabindex="-1"></a><span class="co">#&gt; (Intercept)         -0.8534     0.0802 -10.642   0.0000</span></span>
-<span id="cb22-9"><a href="#cb22-9" tabindex="-1"></a><span class="co">#&gt; credit_history_woe   0.8256     0.1513   5.455   0.0000</span></span>
-<span id="cb22-10"><a href="#cb22-10" tabindex="-1"></a><span class="co">#&gt; duration_woe         0.9642     0.1666   5.789   0.0000</span></span>
-<span id="cb22-11"><a href="#cb22-11" tabindex="-1"></a><span class="co">#&gt; savings_woe          0.9823     0.1916   5.128   0.0000</span></span>
-<span id="cb22-12"><a href="#cb22-12" tabindex="-1"></a><span class="co">#&gt; purpose_woe          1.1243     0.2078   5.411   0.0000</span></span>
-<span id="cb22-13"><a href="#cb22-13" tabindex="-1"></a><span class="co">#&gt; property_woe         0.5197     0.2716   1.914   0.0557</span></span></code></pre></div>
+<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a>keep <span class="ot">&lt;-</span> sel<span class="sc">$</span>feature[sel<span class="sc">$</span>selected]</span>
+<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a>woe_cols <span class="ot">&lt;-</span> <span class="fu">paste0</span>(keep, <span class="st">&quot;_woe&quot;</span>)</span>
+<span id="cb23-3"><a href="#cb23-3" tabindex="-1"></a>train <span class="ot">&lt;-</span> scored[, <span class="fu">c</span>(<span class="st">&quot;default&quot;</span>, woe_cols)]</span>
+<span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a></span>
+<span id="cb23-5"><a href="#cb23-5" tabindex="-1"></a>glm_fit <span class="ot">&lt;-</span> <span class="fu">glm</span>(default <span class="sc">~</span> ., <span class="at">data =</span> train, <span class="at">family =</span> <span class="fu">binomial</span>())</span>
+<span id="cb23-6"><a href="#cb23-6" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">head</span>(<span class="fu">coef</span>(<span class="fu">summary</span>(glm_fit)), <span class="dv">6</span>), <span class="dv">4</span>)</span>
+<span id="cb23-7"><a href="#cb23-7" tabindex="-1"></a><span class="co">#&gt;                    Estimate Std. Error z value Pr(&gt;|z|)</span></span>
+<span id="cb23-8"><a href="#cb23-8" tabindex="-1"></a><span class="co">#&gt; (Intercept)         -0.8534     0.0802 -10.642   0.0000</span></span>
+<span id="cb23-9"><a href="#cb23-9" tabindex="-1"></a><span class="co">#&gt; credit_history_woe   0.8256     0.1513   5.455   0.0000</span></span>
+<span id="cb23-10"><a href="#cb23-10" tabindex="-1"></a><span class="co">#&gt; duration_woe         0.9642     0.1666   5.789   0.0000</span></span>
+<span id="cb23-11"><a href="#cb23-11" tabindex="-1"></a><span class="co">#&gt; savings_woe          0.9823     0.1916   5.128   0.0000</span></span>
+<span id="cb23-12"><a href="#cb23-12" tabindex="-1"></a><span class="co">#&gt; purpose_woe          1.1243     0.2078   5.411   0.0000</span></span>
+<span id="cb23-13"><a href="#cb23-13" tabindex="-1"></a><span class="co">#&gt; property_woe         0.5197     0.2716   1.914   0.0557</span></span></code></pre></div>
 <p>Coefficients on WoE predictors should all come out positive: a WoE of
 <span class="math inline">\(+1\)</span> means one log-odds more risk, so
 a negative coefficient signals a variable fighting the rest of the
@@ -933,48 +979,48 @@ model, usually through correlation.</p>
 <h1>Exporting to SQL</h1>
 <p><code>obwoe_sql()</code> writes the same transformation as SQL, so
 the scoring can run in the warehouse instead of in R.</p>
-<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a><span class="fu">obwoe_sql</span>(</span>
-<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a>  model,</span>
-<span id="cb23-3"><a href="#cb23-3" tabindex="-1"></a>  <span class="at">table        =</span> <span class="st">&quot;risk.applications&quot;</span>,</span>
-<span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a>  <span class="at">features     =</span> <span class="fu">c</span>(<span class="st">&quot;duration&quot;</span>, <span class="st">&quot;purpose&quot;</span>),</span>
-<span id="cb23-5"><a href="#cb23-5" tabindex="-1"></a>  <span class="at">keep_columns =</span> <span class="st">&quot;application_id&quot;</span>,</span>
-<span id="cb23-6"><a href="#cb23-6" tabindex="-1"></a>  <span class="at">dialect      =</span> <span class="st">&quot;postgres&quot;</span></span>
-<span id="cb23-7"><a href="#cb23-7" tabindex="-1"></a>)</span>
-<span id="cb23-8"><a href="#cb23-8" tabindex="-1"></a><span class="co">#&gt; -- ---------------------------------------------------------------</span></span>
-<span id="cb23-9"><a href="#cb23-9" tabindex="-1"></a><span class="co">#&gt; -- Weight of Evidence transformation</span></span>
-<span id="cb23-10"><a href="#cb23-10" tabindex="-1"></a><span class="co">#&gt; -- Generated by OptimalBinningWoE 1.14.0</span></span>
-<span id="cb23-11"><a href="#cb23-11" tabindex="-1"></a><span class="co">#&gt; -- Algorithm(s): jedi</span></span>
-<span id="cb23-12"><a href="#cb23-12" tabindex="-1"></a><span class="co">#&gt; -- Dialect: postgres</span></span>
-<span id="cb23-13"><a href="#cb23-13" tabindex="-1"></a><span class="co">#&gt; -- Interval convention: (lower, upper]  -- upper bound inclusive</span></span>
-<span id="cb23-14"><a href="#cb23-14" tabindex="-1"></a><span class="co">#&gt; -- Variables: 2</span></span>
-<span id="cb23-15"><a href="#cb23-15" tabindex="-1"></a><span class="co">#&gt; --</span></span>
-<span id="cb23-16"><a href="#cb23-16" tabindex="-1"></a><span class="co">#&gt; -- Variable                 Type          Bins        IV</span></span>
-<span id="cb23-17"><a href="#cb23-17" tabindex="-1"></a><span class="co">#&gt; --   duration               numerical        6   0.27274</span></span>
-<span id="cb23-18"><a href="#cb23-18" tabindex="-1"></a><span class="co">#&gt; --   purpose                categorical      6   0.15442</span></span>
-<span id="cb23-19"><a href="#cb23-19" tabindex="-1"></a><span class="co">#&gt; -- ---------------------------------------------------------------</span></span>
-<span id="cb23-20"><a href="#cb23-20" tabindex="-1"></a><span class="co">#&gt; SELECT</span></span>
-<span id="cb23-21"><a href="#cb23-21" tabindex="-1"></a><span class="co">#&gt; application_id,</span></span>
-<span id="cb23-22"><a href="#cb23-22" tabindex="-1"></a><span class="co">#&gt; CASE</span></span>
-<span id="cb23-23"><a href="#cb23-23" tabindex="-1"></a><span class="co">#&gt;     WHEN duration IS NULL THEN 0</span></span>
-<span id="cb23-24"><a href="#cb23-24" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &lt;= 7 THEN -1.3121863889661687</span></span>
-<span id="cb23-25"><a href="#cb23-25" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 7 AND duration &lt;= 10 THEN -0.45198512374305744</span></span>
-<span id="cb23-26"><a href="#cb23-26" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 10 AND duration &lt;= 16 THEN -0.3028722379457563</span></span>
-<span id="cb23-27"><a href="#cb23-27" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 16 AND duration &lt;= 33 THEN 0.10461674470498177</span></span>
-<span id="cb23-28"><a href="#cb23-28" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 33 AND duration &lt;= 39 THEN 0.5728610146854435</span></span>
-<span id="cb23-29"><a href="#cb23-29" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 39 THEN 0.993901334579079</span></span>
-<span id="cb23-30"><a href="#cb23-30" tabindex="-1"></a><span class="co">#&gt;     ELSE 0</span></span>
-<span id="cb23-31"><a href="#cb23-31" tabindex="-1"></a><span class="co">#&gt; </span><span class="re">END</span><span class="co"> AS duration_woe,</span></span>
-<span id="cb23-32"><a href="#cb23-32" tabindex="-1"></a><span class="co">#&gt; CASE</span></span>
-<span id="cb23-33"><a href="#cb23-33" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose IS NULL THEN 0</span></span>
-<span id="cb23-34"><a href="#cb23-34" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose = &#39;car (used)&#39; THEN -0.7700640191789392</span></span>
-<span id="cb23-35"><a href="#cb23-35" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose = &#39;domestic appliances&#39; THEN -0.4102018501730504</span></span>
-<span id="cb23-36"><a href="#cb23-36" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose IN (&#39;business&#39;, &#39;furniture/equipment&#39;, &#39;radio/television&#39;, &#39;repairs&#39;) THEN 0.08205675680644628</span></span>
-<span id="cb23-37"><a href="#cb23-37" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose IN (&#39;others&#39;, &#39;education&#39;) THEN 0.23924071923058887</span></span>
-<span id="cb23-38"><a href="#cb23-38" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose = &#39;car (new)&#39; THEN 0.357522329106064</span></span>
-<span id="cb23-39"><a href="#cb23-39" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose = &#39;retraining&#39; THEN 0.5995570781191829</span></span>
-<span id="cb23-40"><a href="#cb23-40" tabindex="-1"></a><span class="co">#&gt;     ELSE 0</span></span>
-<span id="cb23-41"><a href="#cb23-41" tabindex="-1"></a><span class="co">#&gt; </span><span class="re">END</span><span class="co"> AS purpose_woe</span></span>
-<span id="cb23-42"><a href="#cb23-42" tabindex="-1"></a><span class="co">#&gt; FROM risk.applications;</span></span></code></pre></div>
+<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a><span class="fu">obwoe_sql</span>(</span>
+<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a>  model,</span>
+<span id="cb24-3"><a href="#cb24-3" tabindex="-1"></a>  <span class="at">table        =</span> <span class="st">&quot;risk.applications&quot;</span>,</span>
+<span id="cb24-4"><a href="#cb24-4" tabindex="-1"></a>  <span class="at">features     =</span> <span class="fu">c</span>(<span class="st">&quot;duration&quot;</span>, <span class="st">&quot;purpose&quot;</span>),</span>
+<span id="cb24-5"><a href="#cb24-5" tabindex="-1"></a>  <span class="at">keep_columns =</span> <span class="st">&quot;application_id&quot;</span>,</span>
+<span id="cb24-6"><a href="#cb24-6" tabindex="-1"></a>  <span class="at">dialect      =</span> <span class="st">&quot;postgres&quot;</span></span>
+<span id="cb24-7"><a href="#cb24-7" tabindex="-1"></a>)</span>
+<span id="cb24-8"><a href="#cb24-8" tabindex="-1"></a><span class="co">#&gt; -- ---------------------------------------------------------------</span></span>
+<span id="cb24-9"><a href="#cb24-9" tabindex="-1"></a><span class="co">#&gt; -- Weight of Evidence transformation</span></span>
+<span id="cb24-10"><a href="#cb24-10" tabindex="-1"></a><span class="co">#&gt; -- Generated by OptimalBinningWoE 1.14.1</span></span>
+<span id="cb24-11"><a href="#cb24-11" tabindex="-1"></a><span class="co">#&gt; -- Algorithm(s): jedi</span></span>
+<span id="cb24-12"><a href="#cb24-12" tabindex="-1"></a><span class="co">#&gt; -- Dialect: postgres</span></span>
+<span id="cb24-13"><a href="#cb24-13" tabindex="-1"></a><span class="co">#&gt; -- Interval convention: (lower, upper]  -- upper bound inclusive</span></span>
+<span id="cb24-14"><a href="#cb24-14" tabindex="-1"></a><span class="co">#&gt; -- Variables: 2</span></span>
+<span id="cb24-15"><a href="#cb24-15" tabindex="-1"></a><span class="co">#&gt; --</span></span>
+<span id="cb24-16"><a href="#cb24-16" tabindex="-1"></a><span class="co">#&gt; -- Variable                 Type          Bins        IV</span></span>
+<span id="cb24-17"><a href="#cb24-17" tabindex="-1"></a><span class="co">#&gt; --   duration               numerical        6   0.27274</span></span>
+<span id="cb24-18"><a href="#cb24-18" tabindex="-1"></a><span class="co">#&gt; --   purpose                categorical      6   0.15442</span></span>
+<span id="cb24-19"><a href="#cb24-19" tabindex="-1"></a><span class="co">#&gt; -- ---------------------------------------------------------------</span></span>
+<span id="cb24-20"><a href="#cb24-20" tabindex="-1"></a><span class="co">#&gt; SELECT</span></span>
+<span id="cb24-21"><a href="#cb24-21" tabindex="-1"></a><span class="co">#&gt; application_id,</span></span>
+<span id="cb24-22"><a href="#cb24-22" tabindex="-1"></a><span class="co">#&gt; CASE</span></span>
+<span id="cb24-23"><a href="#cb24-23" tabindex="-1"></a><span class="co">#&gt;     WHEN duration IS NULL THEN 0</span></span>
+<span id="cb24-24"><a href="#cb24-24" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &lt;= 7 THEN -1.3121863889661687</span></span>
+<span id="cb24-25"><a href="#cb24-25" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 7 AND duration &lt;= 10 THEN -0.45198512374305744</span></span>
+<span id="cb24-26"><a href="#cb24-26" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 10 AND duration &lt;= 16 THEN -0.3028722379457563</span></span>
+<span id="cb24-27"><a href="#cb24-27" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 16 AND duration &lt;= 33 THEN 0.10461674470498177</span></span>
+<span id="cb24-28"><a href="#cb24-28" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 33 AND duration &lt;= 39 THEN 0.5728610146854435</span></span>
+<span id="cb24-29"><a href="#cb24-29" tabindex="-1"></a><span class="co">#&gt;     WHEN duration &gt; 39 THEN 0.993901334579079</span></span>
+<span id="cb24-30"><a href="#cb24-30" tabindex="-1"></a><span class="co">#&gt;     ELSE 0</span></span>
+<span id="cb24-31"><a href="#cb24-31" tabindex="-1"></a><span class="co">#&gt; </span><span class="re">END</span><span class="co"> AS duration_woe,</span></span>
+<span id="cb24-32"><a href="#cb24-32" tabindex="-1"></a><span class="co">#&gt; CASE</span></span>
+<span id="cb24-33"><a href="#cb24-33" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose IS NULL THEN 0</span></span>
+<span id="cb24-34"><a href="#cb24-34" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose = &#39;car (used)&#39; THEN -0.7700640191789392</span></span>
+<span id="cb24-35"><a href="#cb24-35" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose = &#39;domestic appliances&#39; THEN -0.4102018501730504</span></span>
+<span id="cb24-36"><a href="#cb24-36" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose IN (&#39;business&#39;, &#39;furniture/equipment&#39;, &#39;radio/television&#39;, &#39;repairs&#39;) THEN 0.08205675680644628</span></span>
+<span id="cb24-37"><a href="#cb24-37" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose IN (&#39;others&#39;, &#39;education&#39;) THEN 0.23924071923058887</span></span>
+<span id="cb24-38"><a href="#cb24-38" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose = &#39;car (new)&#39; THEN 0.357522329106064</span></span>
+<span id="cb24-39"><a href="#cb24-39" tabindex="-1"></a><span class="co">#&gt;     WHEN purpose = &#39;retraining&#39; THEN 0.5995570781191829</span></span>
+<span id="cb24-40"><a href="#cb24-40" tabindex="-1"></a><span class="co">#&gt;     ELSE 0</span></span>
+<span id="cb24-41"><a href="#cb24-41" tabindex="-1"></a><span class="co">#&gt; </span><span class="re">END</span><span class="co"> AS purpose_woe</span></span>
+<span id="cb24-42"><a href="#cb24-42" tabindex="-1"></a><span class="co">#&gt; FROM risk.applications;</span></span></code></pre></div>
 <p>Points worth knowing: the intervals reproduce
 <code>obwoe_apply()</code> exactly, cut points are written as the
 shortest decimal that parses back to the identical <code>double</code>,
@@ -984,41 +1030,41 @@ and every expression opens with an explicit <code>IS NULL</code> branch
 <code>ELSE</code>. Fourteen dialects are supported, along with
 <code>style = &quot;view&quot;</code>, <code>&quot;cte&quot;</code> and
 <code>&quot;case&quot;</code>.</p>
-<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a><span class="fu">obwoe_sql</span>(model, <span class="at">features =</span> <span class="st">&quot;age&quot;</span>, <span class="at">style =</span> <span class="st">&quot;case&quot;</span>, <span class="at">comment =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a><span class="co">#&gt; -- age_woe</span></span>
-<span id="cb24-3"><a href="#cb24-3" tabindex="-1"></a><span class="co">#&gt; CASE</span></span>
-<span id="cb24-4"><a href="#cb24-4" tabindex="-1"></a><span class="co">#&gt;     WHEN age IS NULL THEN 0</span></span>
-<span id="cb24-5"><a href="#cb24-5" tabindex="-1"></a><span class="co">#&gt;     WHEN age &lt;= 24 THEN 0.4808349100823084</span></span>
-<span id="cb24-6"><a href="#cb24-6" tabindex="-1"></a><span class="co">#&gt;     WHEN age &gt; 24 AND age &lt;= 26 THEN 0.2833624113072646</span></span>
-<span id="cb24-7"><a href="#cb24-7" tabindex="-1"></a><span class="co">#&gt;     WHEN age &gt; 26 AND age &lt;= 29 THEN 0.13116116160255956</span></span>
-<span id="cb24-8"><a href="#cb24-8" tabindex="-1"></a><span class="co">#&gt;     WHEN age &gt; 29 AND age &lt;= 34 THEN 0.05061000088641792</span></span>
-<span id="cb24-9"><a href="#cb24-9" tabindex="-1"></a><span class="co">#&gt;     WHEN age &gt; 34 THEN -0.3112125698619751</span></span>
-<span id="cb24-10"><a href="#cb24-10" tabindex="-1"></a><span class="co">#&gt;     ELSE 0</span></span>
-<span id="cb24-11"><a href="#cb24-11" tabindex="-1"></a><span class="co">#&gt; </span><span class="re">END</span></span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a><span class="fu">obwoe_sql</span>(model, <span class="at">features =</span> <span class="st">&quot;age&quot;</span>, <span class="at">style =</span> <span class="st">&quot;case&quot;</span>, <span class="at">comment =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb25-2"><a href="#cb25-2" tabindex="-1"></a><span class="co">#&gt; -- age_woe</span></span>
+<span id="cb25-3"><a href="#cb25-3" tabindex="-1"></a><span class="co">#&gt; CASE</span></span>
+<span id="cb25-4"><a href="#cb25-4" tabindex="-1"></a><span class="co">#&gt;     WHEN age IS NULL THEN 0</span></span>
+<span id="cb25-5"><a href="#cb25-5" tabindex="-1"></a><span class="co">#&gt;     WHEN age &lt;= 24 THEN 0.4808349100823084</span></span>
+<span id="cb25-6"><a href="#cb25-6" tabindex="-1"></a><span class="co">#&gt;     WHEN age &gt; 24 AND age &lt;= 26 THEN 0.2833624113072646</span></span>
+<span id="cb25-7"><a href="#cb25-7" tabindex="-1"></a><span class="co">#&gt;     WHEN age &gt; 26 AND age &lt;= 29 THEN 0.13116116160255956</span></span>
+<span id="cb25-8"><a href="#cb25-8" tabindex="-1"></a><span class="co">#&gt;     WHEN age &gt; 29 AND age &lt;= 34 THEN 0.05061000088641792</span></span>
+<span id="cb25-9"><a href="#cb25-9" tabindex="-1"></a><span class="co">#&gt;     WHEN age &gt; 34 THEN -0.3112125698619751</span></span>
+<span id="cb25-10"><a href="#cb25-10" tabindex="-1"></a><span class="co">#&gt;     ELSE 0</span></span>
+<span id="cb25-11"><a href="#cb25-11" tabindex="-1"></a><span class="co">#&gt; </span><span class="re">END</span></span></code></pre></div>
 </div>
 <div id="preprocessing" class="section level1">
 <h1>Preprocessing</h1>
 <p><code>ob_preprocess()</code> handles the two pathologies that break
 binning before it starts: missing values and extreme outliers.</p>
-<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">2024</span>)</span>
-<span id="cb25-2"><a href="#cb25-2" tabindex="-1"></a>messy <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fu">rnorm</span>(<span class="dv">800</span>, <span class="dv">5000</span>, <span class="dv">2000</span>), <span class="fu">rep</span>(<span class="cn">NA</span>, <span class="dv">100</span>), <span class="fu">runif</span>(<span class="dv">100</span>, <span class="sc">-</span><span class="fl">1e4</span>, <span class="fl">5e4</span>))</span>
-<span id="cb25-3"><a href="#cb25-3" tabindex="-1"></a>y <span class="ot">&lt;-</span> <span class="fu">rbinom</span>(<span class="dv">1000</span>, <span class="dv">1</span>, <span class="fl">0.3</span>)</span>
-<span id="cb25-4"><a href="#cb25-4" tabindex="-1"></a></span>
-<span id="cb25-5"><a href="#cb25-5" tabindex="-1"></a>prep <span class="ot">&lt;-</span> <span class="fu">ob_preprocess</span>(</span>
-<span id="cb25-6"><a href="#cb25-6" tabindex="-1"></a>  <span class="at">feature         =</span> messy,</span>
-<span id="cb25-7"><a href="#cb25-7" tabindex="-1"></a>  <span class="at">target          =</span> y,</span>
-<span id="cb25-8"><a href="#cb25-8" tabindex="-1"></a>  <span class="at">outlier_method  =</span> <span class="st">&quot;iqr&quot;</span>,</span>
-<span id="cb25-9"><a href="#cb25-9" tabindex="-1"></a>  <span class="at">outlier_process =</span> <span class="cn">TRUE</span>,</span>
-<span id="cb25-10"><a href="#cb25-10" tabindex="-1"></a>  <span class="at">preprocess      =</span> <span class="st">&quot;both&quot;</span></span>
-<span id="cb25-11"><a href="#cb25-11" tabindex="-1"></a>)</span>
-<span id="cb25-12"><a href="#cb25-12" tabindex="-1"></a></span>
-<span id="cb25-13"><a href="#cb25-13" tabindex="-1"></a>prep<span class="sc">$</span>report</span>
-<span id="cb25-14"><a href="#cb25-14" tabindex="-1"></a><span class="co">#&gt;   variable_type missing_count outlier_count</span></span>
-<span id="cb25-15"><a href="#cb25-15" tabindex="-1"></a><span class="co">#&gt; 1       numeric           100            84</span></span>
-<span id="cb25-16"><a href="#cb25-16" tabindex="-1"></a><span class="co">#&gt;                                                                                                       original_stats</span></span>
-<span id="cb25-17"><a href="#cb25-17" tabindex="-1"></a><span class="co">#&gt; 1 { min: -8995.151324, Q1: 3697.784305, median: 5113.928039, mean: 6625.179803, Q3: 6705.149551, max: 49477.654407 }</span></span>
-<span id="cb25-18"><a href="#cb25-18" tabindex="-1"></a><span class="co">#&gt;                                                                                                  preprocessed_stats</span></span>
-<span id="cb25-19"><a href="#cb25-19" tabindex="-1"></a><span class="co">#&gt; 1 { min: -999.000000, Q1: 3042.732437, median: 4792.608602, mean: 4694.288173, Q3: 6517.601547, max: 11213.709465 }</span></span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">2024</span>)</span>
+<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a>messy <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fu">rnorm</span>(<span class="dv">800</span>, <span class="dv">5000</span>, <span class="dv">2000</span>), <span class="fu">rep</span>(<span class="cn">NA</span>, <span class="dv">100</span>), <span class="fu">runif</span>(<span class="dv">100</span>, <span class="sc">-</span><span class="fl">1e4</span>, <span class="fl">5e4</span>))</span>
+<span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a>y <span class="ot">&lt;-</span> <span class="fu">rbinom</span>(<span class="dv">1000</span>, <span class="dv">1</span>, <span class="fl">0.3</span>)</span>
+<span id="cb26-4"><a href="#cb26-4" tabindex="-1"></a></span>
+<span id="cb26-5"><a href="#cb26-5" tabindex="-1"></a>prep <span class="ot">&lt;-</span> <span class="fu">ob_preprocess</span>(</span>
+<span id="cb26-6"><a href="#cb26-6" tabindex="-1"></a>  <span class="at">feature         =</span> messy,</span>
+<span id="cb26-7"><a href="#cb26-7" tabindex="-1"></a>  <span class="at">target          =</span> y,</span>
+<span id="cb26-8"><a href="#cb26-8" tabindex="-1"></a>  <span class="at">outlier_method  =</span> <span class="st">&quot;iqr&quot;</span>,</span>
+<span id="cb26-9"><a href="#cb26-9" tabindex="-1"></a>  <span class="at">outlier_process =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb26-10"><a href="#cb26-10" tabindex="-1"></a>  <span class="at">preprocess      =</span> <span class="st">&quot;both&quot;</span></span>
+<span id="cb26-11"><a href="#cb26-11" tabindex="-1"></a>)</span>
+<span id="cb26-12"><a href="#cb26-12" tabindex="-1"></a></span>
+<span id="cb26-13"><a href="#cb26-13" tabindex="-1"></a>prep<span class="sc">$</span>report</span>
+<span id="cb26-14"><a href="#cb26-14" tabindex="-1"></a><span class="co">#&gt;   variable_type missing_count outlier_count</span></span>
+<span id="cb26-15"><a href="#cb26-15" tabindex="-1"></a><span class="co">#&gt; 1       numeric           100            84</span></span>
+<span id="cb26-16"><a href="#cb26-16" tabindex="-1"></a><span class="co">#&gt;                                                                                                       original_stats</span></span>
+<span id="cb26-17"><a href="#cb26-17" tabindex="-1"></a><span class="co">#&gt; 1 { min: -8995.151324, Q1: 3697.784305, median: 5113.928039, mean: 6625.179803, Q3: 6705.149551, max: 49477.654407 }</span></span>
+<span id="cb26-18"><a href="#cb26-18" tabindex="-1"></a><span class="co">#&gt;                                                                                                  preprocessed_stats</span></span>
+<span id="cb26-19"><a href="#cb26-19" tabindex="-1"></a><span class="co">#&gt; 1 { min: -999.000000, Q1: 3042.732437, median: 4792.608602, mean: 4694.288173, Q3: 6517.601547, max: 11213.709465 }</span></span></code></pre></div>
 <p>The cleaned vector is in
 <code>prep$preprocess$feature_preprocessed</code> and goes straight into
 <code>obwoe()</code>. Missing values become a sentinel that the binner
@@ -1051,47 +1097,47 @@ discretization of continuous-valued attributes for classification
 learning. <em>IJCAI</em>.</p>
 <p>Hofmann, H. (1994). <em>Statlog (German Credit Data)</em>. UCI
 Machine Learning Repository.</p>
-<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a><span class="fu">sessionInfo</span>()</span>
-<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a><span class="co">#&gt; R version 4.6.1 (2026-06-24)</span></span>
-<span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a><span class="co">#&gt; Platform: x86_64-pc-linux-gnu</span></span>
-<span id="cb26-4"><a href="#cb26-4" tabindex="-1"></a><span class="co">#&gt; Running under: Ubuntu 26.04.1 LTS</span></span>
-<span id="cb26-5"><a href="#cb26-5" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb26-6"><a href="#cb26-6" tabindex="-1"></a><span class="co">#&gt; Matrix products: default</span></span>
-<span id="cb26-7"><a href="#cb26-7" tabindex="-1"></a><span class="co">#&gt; BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3 </span></span>
-<span id="cb26-8"><a href="#cb26-8" tabindex="-1"></a><span class="co">#&gt; LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0</span></span>
-<span id="cb26-9"><a href="#cb26-9" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb26-10"><a href="#cb26-10" tabindex="-1"></a><span class="co">#&gt; locale:</span></span>
-<span id="cb26-11"><a href="#cb26-11" tabindex="-1"></a><span class="co">#&gt;  [1] LC_CTYPE=pt_BR.UTF-8       LC_NUMERIC=C               LC_TIME=pt_BR.UTF-8       </span></span>
-<span id="cb26-12"><a href="#cb26-12" tabindex="-1"></a><span class="co">#&gt;  [4] LC_COLLATE=C               LC_MONETARY=pt_BR.UTF-8    LC_MESSAGES=pt_BR.UTF-8   </span></span>
-<span id="cb26-13"><a href="#cb26-13" tabindex="-1"></a><span class="co">#&gt;  [7] LC_PAPER=pt_BR.UTF-8       LC_NAME=C                  LC_ADDRESS=C              </span></span>
-<span id="cb26-14"><a href="#cb26-14" tabindex="-1"></a><span class="co">#&gt; [10] LC_TELEPHONE=C             LC_MEASUREMENT=pt_BR.UTF-8 LC_IDENTIFICATION=C       </span></span>
-<span id="cb26-15"><a href="#cb26-15" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb26-16"><a href="#cb26-16" tabindex="-1"></a><span class="co">#&gt; time zone: America/Bahia</span></span>
-<span id="cb26-17"><a href="#cb26-17" tabindex="-1"></a><span class="co">#&gt; tzcode source: system (glibc)</span></span>
-<span id="cb26-18"><a href="#cb26-18" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb26-19"><a href="#cb26-19" tabindex="-1"></a><span class="co">#&gt; attached base packages:</span></span>
-<span id="cb26-20"><a href="#cb26-20" tabindex="-1"></a><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
-<span id="cb26-21"><a href="#cb26-21" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb26-22"><a href="#cb26-22" tabindex="-1"></a><span class="co">#&gt; other attached packages:</span></span>
-<span id="cb26-23"><a href="#cb26-23" tabindex="-1"></a><span class="co">#&gt; [1] recipes_1.3.3            dplyr_1.2.1              OptimalBinningWoE_1.14.0</span></span>
-<span id="cb26-24"><a href="#cb26-24" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb26-25"><a href="#cb26-25" tabindex="-1"></a><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
-<span id="cb26-26"><a href="#cb26-26" tabindex="-1"></a><span class="co">#&gt;  [1] utf8_1.2.6          future_1.75.0       sass_0.4.10         generics_0.1.4     </span></span>
-<span id="cb26-27"><a href="#cb26-27" tabindex="-1"></a><span class="co">#&gt;  [5] class_7.3-23        lattice_0.22-9      DiceDesign_1.10     listenv_1.0.0      </span></span>
-<span id="cb26-28"><a href="#cb26-28" tabindex="-1"></a><span class="co">#&gt;  [9] digest_0.6.39       magrittr_2.0.5      timechange_0.4.0    evaluate_1.0.5     </span></span>
-<span id="cb26-29"><a href="#cb26-29" tabindex="-1"></a><span class="co">#&gt; [13] grid_4.6.1          RColorBrewer_1.1-3  fastmap_1.2.0       jsonlite_2.0.0     </span></span>
-<span id="cb26-30"><a href="#cb26-30" tabindex="-1"></a><span class="co">#&gt; [17] Matrix_1.7-5        nnet_7.3-20         survival_3.8-6      purrr_1.2.2        </span></span>
-<span id="cb26-31"><a href="#cb26-31" tabindex="-1"></a><span class="co">#&gt; [21] scales_1.4.0        codetools_0.2-20    jquerylib_0.1.4     lava_1.9.2         </span></span>
-<span id="cb26-32"><a href="#cb26-32" tabindex="-1"></a><span class="co">#&gt; [25] cli_3.6.6           rlang_1.3.0         hardhat_1.4.3       parallelly_1.48.0  </span></span>
-<span id="cb26-33"><a href="#cb26-33" tabindex="-1"></a><span class="co">#&gt; [29] future.apply_1.20.2 splines_4.6.1       withr_3.0.3         cachem_1.1.0       </span></span>
-<span id="cb26-34"><a href="#cb26-34" tabindex="-1"></a><span class="co">#&gt; [33] dials_1.4.4         yaml_2.3.12         otel_0.2.0          prodlim_2026.03.11 </span></span>
-<span id="cb26-35"><a href="#cb26-35" tabindex="-1"></a><span class="co">#&gt; [37] parallel_4.6.1      tools_4.6.1         globals_0.19.1      vctrs_0.7.3        </span></span>
-<span id="cb26-36"><a href="#cb26-36" tabindex="-1"></a><span class="co">#&gt; [41] R6_2.6.1            rpart_4.1.27        lubridate_1.9.5     lifecycle_1.0.5    </span></span>
-<span id="cb26-37"><a href="#cb26-37" tabindex="-1"></a><span class="co">#&gt; [45] MASS_7.3-65         pkgconfig_2.0.3     pillar_1.11.1       bslib_0.11.0       </span></span>
-<span id="cb26-38"><a href="#cb26-38" tabindex="-1"></a><span class="co">#&gt; [49] glue_1.8.1          data.table_1.18.4   Rcpp_1.1.2          xfun_0.60          </span></span>
-<span id="cb26-39"><a href="#cb26-39" tabindex="-1"></a><span class="co">#&gt; [53] tibble_3.3.1        tidyselect_1.2.1    knitr_1.51          farver_2.1.2       </span></span>
-<span id="cb26-40"><a href="#cb26-40" tabindex="-1"></a><span class="co">#&gt; [57] htmltools_0.5.9     rmarkdown_2.31      ipred_0.9-15        timeDate_4052.112  </span></span>
-<span id="cb26-41"><a href="#cb26-41" tabindex="-1"></a><span class="co">#&gt; [61] gower_1.0.2         compiler_4.6.1</span></span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a><span class="fu">sessionInfo</span>()</span>
+<span id="cb27-2"><a href="#cb27-2" tabindex="-1"></a><span class="co">#&gt; R version 4.6.1 (2026-06-24)</span></span>
+<span id="cb27-3"><a href="#cb27-3" tabindex="-1"></a><span class="co">#&gt; Platform: x86_64-pc-linux-gnu</span></span>
+<span id="cb27-4"><a href="#cb27-4" tabindex="-1"></a><span class="co">#&gt; Running under: Ubuntu 26.04.1 LTS</span></span>
+<span id="cb27-5"><a href="#cb27-5" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb27-6"><a href="#cb27-6" tabindex="-1"></a><span class="co">#&gt; Matrix products: default</span></span>
+<span id="cb27-7"><a href="#cb27-7" tabindex="-1"></a><span class="co">#&gt; BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3 </span></span>
+<span id="cb27-8"><a href="#cb27-8" tabindex="-1"></a><span class="co">#&gt; LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0</span></span>
+<span id="cb27-9"><a href="#cb27-9" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb27-10"><a href="#cb27-10" tabindex="-1"></a><span class="co">#&gt; locale:</span></span>
+<span id="cb27-11"><a href="#cb27-11" tabindex="-1"></a><span class="co">#&gt;  [1] LC_CTYPE=pt_BR.UTF-8       LC_NUMERIC=C               LC_TIME=pt_BR.UTF-8       </span></span>
+<span id="cb27-12"><a href="#cb27-12" tabindex="-1"></a><span class="co">#&gt;  [4] LC_COLLATE=C               LC_MONETARY=pt_BR.UTF-8    LC_MESSAGES=pt_BR.UTF-8   </span></span>
+<span id="cb27-13"><a href="#cb27-13" tabindex="-1"></a><span class="co">#&gt;  [7] LC_PAPER=pt_BR.UTF-8       LC_NAME=C                  LC_ADDRESS=C              </span></span>
+<span id="cb27-14"><a href="#cb27-14" tabindex="-1"></a><span class="co">#&gt; [10] LC_TELEPHONE=C             LC_MEASUREMENT=pt_BR.UTF-8 LC_IDENTIFICATION=C       </span></span>
+<span id="cb27-15"><a href="#cb27-15" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb27-16"><a href="#cb27-16" tabindex="-1"></a><span class="co">#&gt; time zone: America/Bahia</span></span>
+<span id="cb27-17"><a href="#cb27-17" tabindex="-1"></a><span class="co">#&gt; tzcode source: system (glibc)</span></span>
+<span id="cb27-18"><a href="#cb27-18" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb27-19"><a href="#cb27-19" tabindex="-1"></a><span class="co">#&gt; attached base packages:</span></span>
+<span id="cb27-20"><a href="#cb27-20" tabindex="-1"></a><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
+<span id="cb27-21"><a href="#cb27-21" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb27-22"><a href="#cb27-22" tabindex="-1"></a><span class="co">#&gt; other attached packages:</span></span>
+<span id="cb27-23"><a href="#cb27-23" tabindex="-1"></a><span class="co">#&gt; [1] recipes_1.3.3            dplyr_1.2.1              OptimalBinningWoE_1.14.1</span></span>
+<span id="cb27-24"><a href="#cb27-24" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb27-25"><a href="#cb27-25" tabindex="-1"></a><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
+<span id="cb27-26"><a href="#cb27-26" tabindex="-1"></a><span class="co">#&gt;  [1] utf8_1.2.6          future_1.75.0       sass_0.4.10         generics_0.1.4     </span></span>
+<span id="cb27-27"><a href="#cb27-27" tabindex="-1"></a><span class="co">#&gt;  [5] class_7.3-23        lattice_0.22-9      DiceDesign_1.10     listenv_1.0.0      </span></span>
+<span id="cb27-28"><a href="#cb27-28" tabindex="-1"></a><span class="co">#&gt;  [9] digest_0.6.39       magrittr_2.0.5      timechange_0.4.0    evaluate_1.0.5     </span></span>
+<span id="cb27-29"><a href="#cb27-29" tabindex="-1"></a><span class="co">#&gt; [13] grid_4.6.1          RColorBrewer_1.1-3  fastmap_1.2.0       jsonlite_2.0.0     </span></span>
+<span id="cb27-30"><a href="#cb27-30" tabindex="-1"></a><span class="co">#&gt; [17] Matrix_1.7-5        nnet_7.3-20         survival_3.8-6      purrr_1.2.2        </span></span>
+<span id="cb27-31"><a href="#cb27-31" tabindex="-1"></a><span class="co">#&gt; [21] scales_1.4.0        codetools_0.2-20    jquerylib_0.1.4     lava_1.9.2         </span></span>
+<span id="cb27-32"><a href="#cb27-32" tabindex="-1"></a><span class="co">#&gt; [25] cli_3.6.6           rlang_1.3.0         hardhat_1.4.3       parallelly_1.48.0  </span></span>
+<span id="cb27-33"><a href="#cb27-33" tabindex="-1"></a><span class="co">#&gt; [29] future.apply_1.20.2 splines_4.6.1       withr_3.0.3         cachem_1.1.0       </span></span>
+<span id="cb27-34"><a href="#cb27-34" tabindex="-1"></a><span class="co">#&gt; [33] dials_1.4.4         yaml_2.3.12         otel_0.2.0          prodlim_2026.03.11 </span></span>
+<span id="cb27-35"><a href="#cb27-35" tabindex="-1"></a><span class="co">#&gt; [37] parallel_4.6.1      tools_4.6.1         globals_0.19.1      vctrs_0.7.3        </span></span>
+<span id="cb27-36"><a href="#cb27-36" tabindex="-1"></a><span class="co">#&gt; [41] R6_2.6.1            rpart_4.1.27        lubridate_1.9.5     lifecycle_1.0.5    </span></span>
+<span id="cb27-37"><a href="#cb27-37" tabindex="-1"></a><span class="co">#&gt; [45] MASS_7.3-65         pkgconfig_2.0.3     pillar_1.11.1       bslib_0.11.0       </span></span>
+<span id="cb27-38"><a href="#cb27-38" tabindex="-1"></a><span class="co">#&gt; [49] glue_1.8.1          data.table_1.18.4   Rcpp_1.1.2          xfun_0.60          </span></span>
+<span id="cb27-39"><a href="#cb27-39" tabindex="-1"></a><span class="co">#&gt; [53] tibble_3.3.1        tidyselect_1.2.1    knitr_1.51          farver_2.1.2       </span></span>
+<span id="cb27-40"><a href="#cb27-40" tabindex="-1"></a><span class="co">#&gt; [57] htmltools_0.5.9     rmarkdown_2.31      ipred_0.9-15        timeDate_4052.112  </span></span>
+<span id="cb27-41"><a href="#cb27-41" tabindex="-1"></a><span class="co">#&gt; [61] gower_1.0.2         compiler_4.6.1</span></span></code></pre></div>
 </div>
 
 

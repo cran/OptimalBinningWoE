@@ -105,6 +105,24 @@ dim(detail)
 detail[detail$feature == "savings",
        c("bin", "n_categories", "count", "pos_rate", "woe", "iv", "lift")]
 
+## ----cutoff-recipe, eval = FALSE------------------------------------------------------------------
+# # `dev` and `holdout` are any split of your data into fitting and held-out rows
+# heldout_iv <- function(w, y) {            # IV of a WoE column on new rows
+#   g <- match(w, unique(w))
+#   p <- tabulate(g[y == 1], max(g)) / sum(y == 1)
+#   q <- tabulate(g[y == 0], max(g)) / sum(y == 0)
+#   sum((p - q) * unique(w))
+# }
+# 
+# cuts <- c(0.05, 0.02, 0.005)
+# setNames(sapply(cuts, function(cut) {
+#   fit <- obwoe(dev, target = "default", feature = "purpose",
+#                min_bins = 2, max_bins = 6,
+#                control = control.obwoe(bin_cutoff = cut))
+#   w <- obwoe_apply(holdout, fit, keep_original = FALSE)$purpose_woe
+#   heldout_iv(w, holdout$default)
+# }), cuts)
+
 ## ----algo-list------------------------------------------------------------------------------------
 algos <- obwoe_algorithms()
 table(numerical = algos$numerical, categorical = algos$categorical)

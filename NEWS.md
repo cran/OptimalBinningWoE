@@ -1,3 +1,56 @@
+# OptimalBinningWoE 1.14.1
+
+## Bug fixes
+
+*   **`ob_categorical_dp()` is deterministic.** Categories with equal event
+    rates or equal counts were ordered by hash-table iteration order, so the
+    fitted bins depended on the row order of the data and differed between
+    Linux and macOS. Ties are now broken by count, then by category name, and
+    event rates are compared exactly. Fits with such ties can change.
+*   **`ob_categorical_dp()` with `monotonic_trend = "descending"`** and at most
+    `max_bins` categories returns the bins in decreasing event rate, as
+    documented; they came out increasing.
+*   **Thirteen more categorical binners are deterministic:**
+    `ob_categorical_cm()`, `dmiv()`, `fetb()`, `gmb()`, `ivb()`, `jedi()`,
+    `jedi_mwoe()`, `mba()`, `milp()`, `sblp()`, `sketch()`, `swb()` and
+    `udt()`. Ties in count, event rate or WoE were ordered by hash-table or
+    first-appearance order; they are now broken by count, then by category
+    name (byte-wise). Fits with such ties can change, and so can the order of
+    the categories inside a merged bin label.
+    `ob_categorical_sketch()` also derives its hash seeds in a way that does
+    not depend on the C++ library.
+
+## Documentation
+
+No algorithm, argument or fitted result changes besides the fixes above.
+
+*   **Algorithm reference vignette:** corrected the statements that contradicted
+    the C++ code (`sblp` complexity, excess levels in `ivb` and `gmb`, the
+    `fast_mdlp`, `mdlp` and `cm` criteria, PAVA cost, sketch memory, `ldb`
+    bandwidth) and fixed the WoE convention: events are the numerator.
+*   **`DESCRIPTION` and `?obwoe`:** 28 algorithms (37 implementations); no
+    genetic algorithms or MILP solver. The algorithm tables say what each engine
+    does (`bb`, `mdlp`, `milp`, `mblp`, `mrblp` and `oslp` merge greedily), and
+    `algorithm = "auto"` is a fixed rule by target type, not a search for the
+    highest IV.
+*   **`ob_numerical_cm()`:** `chi_merge_threshold` does not change the result,
+    because bins are merged down to `max_bins` before the significance test is
+    reached. Documented and covered by a test; `ob_categorical_cm()` does use it
+    as its stopping rule.
+*   **Documented behavior:** `ldb` lets `min_bins` override `bin_cutoff`; `jedi`
+    leaves the WoE of an empty cell unclamped (about -20 to -22); `ir` caps its
+    pre-bins at `max_bins`; `lpdb` ignores `polynomial_degree`.
+*   **`control.obwoe()` and `vignette("introduction")`:** the default
+    `bin_cutoff = 0.05` can cost IV on categorical features with many levels,
+    because the rare levels share one bin. The vignette shows how to compare
+    lower cutoffs on held-out data. The default is unchanged.
+*   **IV bands (`?obwoe`, `?summary.obwoe`, `vignette("introduction")`):**
+    described as a rule of thumb; the 0.50 band is no longer credited to
+    Siddiqi or called "almost always leakage".
+*   **References:** `inst/references.bib` corrected, and `?obwoe` cites the
+    optimal binning method as the arXiv preprint it is. The DOI given before
+    belongs to an unrelated paper.
+
 # OptimalBinningWoE 1.14.0
 
 ## Correctness, robustness and speed of the C++ engines and the R layer
